@@ -174,7 +174,7 @@ endif(MSVC)
 ########################################################################
 # Setup libuhd library
 ########################################################################
-add_library(uhd SHARED ${libuhd_sources})
+add_library(uhd ${libuhd_sources})
 target_link_libraries(uhd
     PUBLIC
     Boost::boost
@@ -184,8 +184,34 @@ target_link_libraries(uhd
     Boost::serialization
     Boost::thread
     ${libuhd_libs}
-    PRIVATE uhd_rc
 )
+
+if(BUILD_SHARED_LIBS)
+    target_link_libraries(uhd PRIVATE uhd_rc)
+
+    set_target_properties(uhd PROPERTIES DEFINE_SYMBOL "UHD_DLL_EXPORTS")
+
+    if(NOT LIBUHDDEV_PKG)
+        set_target_properties(uhd PROPERTIES SOVERSION "${UHD_ABI_VERSION}")
+        set_target_properties(uhd PROPERTIES VERSION "${UHD_ABI_VERSION}")
+    endif(NOT LIBUHDDEV_PKG)
+
+    if(APPLE)
+        target_link_options(uhd PRIVATE "LINKER:-undefined,dynamic_lookup")
+        target_link_options(uhd PRIVATE "-flat_namespace")
+    endif(APPLE)
+else()
+    target_sources(uhd PRIVATE $<TARGET_OBJECTS:uhd_rc>)
+    target_include_directories(uhd
+        PRIVATE
+        ${CMRC_INCLUDE_DIR}
+    )
+
+    # FIXME: not sure if this should be conditional on static builds
+    target_link_libraries(uhd PUBLIC Boost::system)
+
+    set_target_properties(uhd PROPERTIES COMPILE_DEFINITIONS UHD_STATIC_LIB)
+endif(BUILD_SHARED_LIBS)
 
 function(UHD_LIB_ADD_RPCLIB uhd_lib_name)
     target_include_directories(${uhd_lib_name} PRIVATE deps/rpclib/include)
@@ -209,15 +235,6 @@ if(ENABLE_DPDK)
     # undefined references when linking libuhd
     target_link_libraries(uhd PUBLIC ${DPDK_LIBRARIES})
 endif()
-if(APPLE)
-    target_link_options(uhd PRIVATE "LINKER:-undefined,dynamic_lookup")
-    target_link_options(uhd PRIVATE "-flat_namespace")
-endif(APPLE)
-set_target_properties(uhd PROPERTIES DEFINE_SYMBOL "UHD_DLL_EXPORTS")
-if(NOT LIBUHDDEV_PKG)
-    set_target_properties(uhd PROPERTIES SOVERSION "${UHD_ABI_VERSION}")
-    set_target_properties(uhd PROPERTIES VERSION "${UHD_ABI_VERSION}")
-endif(NOT LIBUHDDEV_PKG)
 if(DEFINED LIBUHD_OUTPUT_NAME)
     set_target_properties(uhd PROPERTIES OUTPUT_NAME ${LIBUHD_OUTPUT_NAME})
 endif(DEFINED LIBUHD_OUTPUT_NAME)
@@ -258,50 +275,8 @@ if(NOT UHDHOST_PKG) # Syntax makes it unusable by UHD_INSTALL
     )
 endif(NOT UHDHOST_PKG)
 
-#######################################################
-# Setup libuhd library (static)
-#######################################################
-
-# Create a function so we have a separate variable scope for Boost_USE_STATIC_LIBS
-function(UHD_ADD_STATIC_LIB)
-    set(Boost_USE_STATIC_LIBS ON) # only find static libs
-    include(UHDBoost)
-    add_library(uhd_static STATIC ${libuhd_sources} $<TARGET_OBJECTS:uhd_rc>)
-    set_target_properties(uhd_static PROPERTIES OUTPUT_NAME uhd)
-    set_target_properties(uhd_static PROPERTIES COMPILE_DEFINITIONS UHD_STATIC_LIB)
-    target_link_libraries(uhd_static
-        PUBLIC
-        Boost::boost
-        Boost::chrono
-        Boost::date_time
-        Boost::filesystem
-        Boost::serialization
-        Boost::system
-        Boost::thread
-    )
-    target_include_directories(uhd_static
-        PRIVATE
-        ${CMRC_INCLUDE_DIR}
-    )
-    if(ENABLE_MPMD)
-        UHD_LIB_ADD_RPCLIB(uhd_static)
-    endif()
-    if(ENABLE_SIM)
-        UHD_LIB_ADD_PYTHON(uhd_static)
-    endif()
-    install(TARGETS uhd_static
-        EXPORT  uhdTargets
-        ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT libraries # .lib or .a file
-        INCLUDES DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
-    )
-endfunction(UHD_ADD_STATIC_LIB)
-
-if(ENABLE_STATIC_LIBS)
-    UHD_ADD_STATIC_LIB()
-endif(ENABLE_STATIC_LIBS)
-
 if(ENABLE_EXTEND_WIN_PACKAGING)
-    if(ENABLE_USB AND NOT ENABLE_STATIC_LIBS)
+    if(ENABLE_USB AND BUILD_SHARED_LIBS)
         include(UHDLIBUSB)
 
         if(DEFINED UHD_LIBUSBDLLPATH)
@@ -328,5 +303,5 @@ if(ENABLE_EXTEND_WIN_PACKAGING)
         else()
             message(WARNING "Did not find generated libusb license files at ${UHD_LIBUSB_LICENSEFILE}")
         endif(EXISTS ${UHD_LIBUSB_LICENSEFILE})
-    endif(ENABLE_USB AND NOT ENABLE_STATIC_LIBS)
+    endif(ENABLE_USB AND BUILD_SHARED_LIBS)
 endif(ENABLE_EXTEND_WIN_PACKAGING)

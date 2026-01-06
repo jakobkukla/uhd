@@ -23,8 +23,8 @@ set(CMAKE_CXX_STANDARD 11)
 ### Set up build environment ##################################################
 # Choose a static or shared-library build (shared is default, and static will
 # probably need some special care!)
-# Set this to ON in order to link a static build of UHD:
-option(UHD_USE_STATIC_LIBS OFF)
+# Set this to OFF in order to link a static build of UHD:
+option(BUILD_SHARED_LIBS ON)
 
 # To add UHD as a dependency to this project, add a line such as this:
 find_package(UHD 3.15.0.0 REQUIRED)
@@ -58,12 +58,12 @@ set(CMAKE_BUILD_TYPE "Release")
 
 # Shared library case: All we need to do is link against the library, and
 # anything else we need (in this case, some Boost libraries):
-if(NOT UHD_USE_STATIC_LIBS)
+if(BUILD_SHARED_LIBS)
     message(STATUS "Linking against shared UHD library.")
     target_link_libraries(nirio_programmer ${UHD_LIBRARIES} ${Boost_LIBRARIES})
-# Shared library case: All we need to do is link against the library, and
+# Static library case: All we need to do is link against the library, and
 # anything else we need (in this case, some Boost libraries):
-else(NOT UHD_USE_STATIC_LIBS)
+else(BUILD_SHARED_LIBS)
     message(STATUS "Linking against static UHD library.")
     target_link_libraries(nirio_programmer
         # We could use ${UHD_LIBRARIES}, but linking requires some extra flags,
@@ -73,7 +73,7 @@ else(NOT UHD_USE_STATIC_LIBS)
         # UHD as well, because the dependencies don't get resolved automatically
         ${UHD_STATIC_LIB_DEPS}
     )
-endif(NOT UHD_USE_STATIC_LIBS)
+endif(BUILD_SHARED_LIBS)
 
 ### Once it's built... ########################################################
 # Here, you would have commands to install your program.

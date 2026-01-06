@@ -214,12 +214,15 @@ include_directories(${UHD_SOURCE_DIR}/include)
 
 
 ########################################################################
-# Static Lib Configuration
+# Shared/Static Lib Configuration
 ########################################################################
-option(ENABLE_STATIC_LIBS "Enable building of static libraries" OFF)
-if(ENABLE_STATIC_LIBS)
-    message(STATUS "Building Static Libraries: ${ENABLE_STATIC_LIBS}")
-endif(ENABLE_STATIC_LIBS)
+option(BUILD_SHARED_LIBS "Build using shared libraries" ON)
+if(NOT BUILD_SHARED_LIBS)
+    message(STATUS "Building Static Libraries: ON")
+    if(ENABLE_TESTS)
+        message(SEND_ERROR "ENABLE_TESTS=ON is unsupported when building statically!")
+    endif(ENABLE_TESTS)
+endif(NOT BUILD_SHARED_LIBS)
 
 
 ########################################################################
@@ -325,6 +328,10 @@ set(UHD_BOOST_REQUIRED_COMPONENTS
     thread
     unit_test_framework
 )
+
+if(NOT BUILD_SHARED_LIBS)
+    set(Boost_USE_STATIC_LIBS ON) # only find static libs
+endif(NOT BUILD_SHARED_LIBS)
 
 include(UHDBoost)
 
@@ -487,7 +494,12 @@ else()
 endif(WIN32)
 LIBUHD_REGISTER_COMPONENT("Examples" ENABLE_EXAMPLES ON "ENABLE_LIBUHD" OFF OFF)
 LIBUHD_REGISTER_COMPONENT("Utils" ENABLE_UTILS ON "ENABLE_LIBUHD" OFF OFF)
-LIBUHD_REGISTER_COMPONENT("Tests" ENABLE_TESTS ON "ENABLE_LIBUHD" OFF OFF)
+if(BUILD_SHARED_LIBS)
+  LIBUHD_REGISTER_COMPONENT("Tests" ENABLE_TESTS ON "ENABLE_LIBUHD" OFF OFF)
+else()
+  # Tests are not supported for static builds
+  LIBUHD_REGISTER_COMPONENT("Tests" ENABLE_TESTS OFF "ENABLE_LIBUHD" OFF OFF)
+endif(BUILD_SHARED_LIBS)
 LIBUHD_REGISTER_COMPONENT(
     "Python Module (Utils only)"
     ENABLE_PYMOD_UTILS ON
